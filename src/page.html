@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="CNC Ready is a small machine-shop tycoon. Carry stock, run the mills, serve clients, and grow the factory.">
+<meta name="theme-color" content="#151d26">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="cnc-ready-release" content="2.0.0">
+<link rel="canonical" href="https://cnc-ready.vercel.app/">
+<meta property="og:title" content="CNC Ready | Factory Tycoon">
+<meta property="og:description" content="Run a machine shop. Fill orders, upgrade the line, and grow from one mill into a factory.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cnc-ready.vercel.app/">
+<title>CNC Ready | Factory Tycoon</title>
+<!-- GAME_STYLE -->
+
+</head>
+<body>
+<div id="ui">
+  <div id="top">
+    <div class="pill" id="cash-pill">$0</div>
+    <div class="pill" id="meta">Lv 1<br>Carry 0/4</div>
+    <div class="pill" id="zone-pill">Garage<br>x1</div>
+  </div>
+  <div id="goal">Next: grab stock and run the mill</div>
+  <div id="tip"></div>
+  <aside id="line-hud" aria-label="Production status" hidden>
+    <div id="line-name">Production</div><div id="line-state"></div><div id="line-count"></div>
+    <div id="line-meter" aria-hidden="true"><div id="line-fill"></div></div>
+  </aside>
+  <div id="order-chip"><i id="swatch"></i><div id="order-text">Waiting for a client…</div></div>
+  <div id="btns">
+    <button class="btn" id="btn-sound" type="button">Sound on</button>
+    <button class="btn" id="btn-line" type="button" aria-controls="line-sheet" aria-expanded="false">Production</button>
+    <button class="btn" id="btn-up" type="button">Upgrades</button>
+  </div>
+  <div id="sheet" class="sheet" hidden>
+    <div class="sheet-head"><h2>Shop upgrades</h2><button class="btn" id="btn-close" type="button">Close</button></div>
+    <div id="sheet-body"></div>
+  </div>
+  <section id="line-sheet" class="sheet" aria-labelledby="line-sheet-title" hidden>
+    <div class="sheet-head"><h2 id="line-sheet-title">Production board</h2><button class="btn" id="btn-line-close" type="button">Close</button></div>
+    <p class="line-sheet-note">See what is running and what needs your attention.</p>
+    <div id="line-board"></div>
+  </section>
+  <div id="milestone"><h2></h2><p></p></div>
+  <div id="modal" class="modal"><h2></h2><p></p><div class="choices">
+    <button class="btn" id="modal-no" type="button">Not yet</button>
+    <button class="btn" id="modal-yes" type="button" style="background:#ff8a1d;color:#fff">Open it</button>
+  </div></div>
+  <div id="start-card">
+    <h2>CNC Ready</h2>
+    <p id="start-lead">Start with one mill. Turn raw stock into finished parts, fill orders, and grow the shop one machine at a time.</p>
+    <p class="fine-hint">Click the floor to walk there. Drag to steer. WASD or arrow keys work too. Tap a machine to change its job.</p>
+    <p id="save-note">Progress saves on this device. Parts in your hands do not.</p>
+    <button class="btn" id="btn-start" type="button" style="background:#ff8a1d;color:#fff">Start the shift</button>
+  </div>
+  <div id="floats"></div>
+</div>
+<div id="joy"><div id="knob"></div></div>
+<!-- GAME_SCRIPT -->
+</body>
+</html>

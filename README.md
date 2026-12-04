@@ -1,10 +1,10 @@
 # CNC Ready
 
-A 3D machine-shop tycoon in one HTML file. You carry stock, run the mills, serve the client, and spend the cash until the garage becomes a plant.
+A 3D browser-based machine-shop tycoon. You carry stock, run the mills, serve the client, and spend the cash until the garage becomes a plant.
 
 **Play it:** https://cnc-ready.vercel.app
 
-The whole game is [`index.html`](index.html). Open that file in a desktop browser, or use the link above. The page loads Three.js r160 from cdnjs, so the first load needs a network connection.
+The public site runs without installing anything. To make a local version, run `npm ci` then `npm run build`, and open `dist/index.html` in Chrome or Safari. The finished HTML includes its renderer and artwork, so it does not need a CDN or a local server to play.
 
 ## How to play
 
@@ -18,6 +18,10 @@ The whole game is [`index.html`](index.html). Open that file in a desktop browse
 
 The first client always orders one aluminum bracket. Later clients ask for bigger jobs.
 
+### Reading the line
+
+The production panel prioritizes blocked machines, then parts ready for pickup, then machines that are running. It shows the waiting input and the output-tray count. Machines clamp, cut, and eject separately. Switching part programs adds a short setup; repeating a part does not. The garage mill has a four-part tray: if the next batch cannot fit, the light turns red and the machine holds the waiting stock. Walk onto its output pad to clear space and it resumes automatically. Green means finished work is ready; gray means the machine is waiting for stock.
+
 ## Controls
 
 | Input | Action |
@@ -27,10 +31,13 @@ The first client always orders one aluminum bracket. Later clients ask for bigge
 | Tap a machine | Change that machine's job. |
 | WASD or arrow keys | Walk. Camera-relative: W moves away from the camera. |
 | Phone joystick | Walk. Shown on touch screens. |
-| U | Open the upgrades sheet. |
+| U | Open or close the upgrades sheet. |
+| P | Open or close the production board. |
 | Esc | Close the sheet. |
 
 Keys and the joystick cancel a click-to-walk order. Buttons, the upgrades sheet, and the start card do not move the character.
+
+Open **Production** to see every machine’s current state, its input and output queues, and the number of pieces it has completed since the game loaded. Machines keep working while the board is open, but your player stays put.
 
 ## What you are building
 
@@ -100,27 +107,20 @@ Not saved: parts in your hands, parts in the air, and clients already in line.
 
 The game writes the save about every 2 seconds during a shift, when you continue, and when the tab closes. **Upgrades → Reset** clears that save and reloads. A new visit with no save shows **Start the shift**. A saved visit shows **Continue the shift**.
 
-`index.html?test=1` runs the built-in playtest and does not read or write the save. The page title becomes `TEST_OK` or `TEST_FAIL`.
+`?test=1` runs the built-in playtest and does not read or write the save. The page title becomes `TEST_OK` or `TEST_FAIL`.
 
-## Project layout
+## Develop and test
 
-There is no build step and no package manager.
+Requires Node.js 22 or newer. Run `npm ci` once.
 
-| File | Purpose |
+| Command | What it does |
 | --- | --- |
-| `index.html` | The game: page, styles, and simulation |
-| `README.md` | This page |
+| `npm run dev` | Builds and opens a local address at `http://127.0.0.1:4173`. |
+| `npm run check` | Runs rule and save tests, then packages the game. |
+| `npm run test:browser` | Tests the built game in an isolated Chrome profile. Set `CHROME_PATH` if Chrome is not in the default location. |
 
-Balance numbers live in the `CONFIG` object at the top of the script: prices, cycle times, unlock costs, camera, and speeds. Textures are drawn in code from a fixed seed, so the shop looks the same on every load.
-
-Rendering uses Three.js r160 (`three.min.js` from cdnjs), MeshStandard materials, and a soft shadow map. People and machines are solid shapes on purpose so the shop stays readable from the isometric camera.
+Balance data is in `src/config.js`. Architecture, release checks, and project notes are in [docs](docs/PROJECT.md).
 
 ## Deploy
 
-The live site is the Vercel project `cnc-ready` on the MystofRealm team. Production:
-
-https://cnc-ready.vercel.app
-
-The same site is also at https://cnc-ready-mystof-realm-s-projects.vercel.app.
-
-Source for that project is this repository, `TaarakChauhan/cnc-ready`, branch `main`. The site is a static `index.html`. No install or build command is required. A push to `main` deploys production when the Git connection is active.
+The existing public Vercel project is **cnc-ready**. Its Git source is `TaarakChauhan/cnc-ready`, branch `main`. Vercel installs locked dependencies, runs `npm run check`, and serves only the contents of `dist`. The generated HTML is not edited by hand. See [release and rollback instructions](docs/RELEASE.md).
