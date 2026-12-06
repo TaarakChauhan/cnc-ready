@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
-import { Save, Input, TOUCH, Sfx } from '../platform/browser.js';
+import { Save, Input, Sfx } from '../platform/browser.js';
 import { mat } from '../render/assets.js';
 import { $ } from '../platform/dom.js';
 import { money } from '../core/math.js';
+import { partBadge } from '../render/models.js';
 import { capacityPercent } from '../core/production.js';
 
 class UIManager {
@@ -11,6 +12,19 @@ class UIManager {
     this.game = game;
     this.cashShown = '';
     this.tip = '';
+    $('tip-go').onclick = () => {
+      const target = this.game.tutorial.step();
+      if (target?.walk && !this.overlayOpen()) Input.pointer = { x: target.x, z: target.z };
+    };
+    $('starter-choice').onclick = (event) => {
+      const button = event.target.closest('[data-starter]');
+      if (button) this.game.buyStarter(button.dataset.starter);
+    };
+    $('crew-priority').onchange = (event) => {
+      this.game.operatorPriority = this.game.machines.some((m) => m.id === event.target.value)
+        ? event.target.value : null;
+      Save.write(this.game);
+    };
     this.milestoneQ = [];
     this.sheetOpen = false;
     this.boardOpen = false;
@@ -93,9 +107,19 @@ class UIManager {
         name: m.displayName() + (m.id === 'mill2' ? ' 2' : ''),
         label: status.label, tone: status.tone,
         queued: m.input.length, inputCap: m.inCap,
-        out: m.output.length, outCap: m.outCap, made: m.made
+        out: m.output.length, outCap: m.outCap, made: m.made, stats: m.history.snapshot()
       };
     });
+    const crew = $('crew-control');
+    crew.hidden = !this.game.workers.some((w) => w.role === 'operator');
+    const priority = $('crew-priority');
+    const machinesKey = this.game.machines.map((m) => m.id).join(',');
+    if (!crew.hidden && machinesKey !== this._machinesKey) {
+      priority.replaceChildren(new Option('Automatic', ''), ...this.game.machines.map(
+        (m) => new Option(m.displayName() + (m.id === 'mill2' ? ' 2' : ''), m.id)));
+      this._machinesKey = machinesKey;
+    }
+    if (!crew.hidden && document.activeElement !== priority) priority.value = this.game.operatorPriority || '';
     const key = JSON.stringify(rows);
     if (key === this.boardKey) return;
     this.boardKey = key;
@@ -122,7 +146,19 @@ class UIManager {
       fill.style.width = capacityPercent(row.out, row.outCap) + '%';
       meter.append(fill);
       head.append(name, status);
-      card.append(head, detail, meter);
+      const activity = document.createElement('div');
+      activity.className = 'line-activity';
+      const stat = row.stats;
+      activity.textContent = stat
+        ? 'Last 60s · ' + stat.running + '% running · ' + stat.stock + '% waiting for stock · ' + stat.pickup + '% waiting for pickup'
+        : 'Measuring time on this line…';
+      card.append(head, detail, meter, activity);
+      if (stat?.pickup >= 35) {
+        const advice = document.createElement('div');
+        advice.className = 'line-advice';
+        advice.textContent = 'Pickup bottleneck: clear the tray more often or hire a hauler when available.';
+        card.append(advice);
+      }
       fragment.append(card);
     }
     $('line-board').replaceChildren(fragment);
@@ -190,8 +226,26 @@ class UIManager {
     const goal = this.game.nextGoal();
     if (goal !== this._goal) { this._goal = goal; $('goal').textContent = goal; }
     const order = this.game.frontOrderText();
-    $('order-text').textContent = order.text;
-    $('swatch').style.background = order.color;
+    if (order.text !== this._orderText) {
+      this._orderText = order.text;
+      $('order-text').textContent = order.text;
+      const badge = partBadge(order.partId);
+      const icon = $('part-badge');
+      if (badge) icon.removeAttribute('hidden');
+      else icon.setAttribute('hidden', '');
+      icon.querySelector('path').setAttribute('d', badge);
+      $('swatch').hidden = Boolean(badge);
+      $('swatch').style.background = order.color;
+    }
+    const starter = $('starter-choice');
+    const rec = CONFIG.unlocks[0]._rec;
+    const cost = rec.cfg.cost - rec.paid;
+    const show = $('start-card').hidden && !rec.done && econ.runEarned > 0 && econ.cash >= cost && !this.overlayOpen();
+    starter.hidden = !show;
+    if (show && cost !== this._starterPrice) {
+      this._starterPrice = cost;
+      starter.querySelectorAll('.starter-price').forEach((el) => { el.textContent = money(cost); });
+    }
     this.updateLine();
     this._sheetFrame = (this._sheetFrame || 0) + 1;
     if (this.sheetOpen && this._sheetFrame % 20 === 0) this.refreshSheet();
@@ -239,10 +293,13 @@ class UIManager {
     $('floats').appendChild(el);
     this.floats.push({ el, pos: pos.clone(), age: 0 });
   }
-  setTip(text) {
-    if (text === this.tip) return;
-    this.tip = text;
-    $('tip').textContent = text || '';
+  setTip(text, walk = false) {
+    const key = text + '|' + walk;
+    if (key === this.tip) return;
+    this.tip = key;
+    $('tip').hidden = !text;
+    $('tip-text').textContent = text || '';
+    $('tip-go').hidden = !walk;
   }
   milestone(title, sub) {
     this.milestoneQ.push({ title, sub });
@@ -277,38 +334,47 @@ class Tutorial {
     this.arrow = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 10), mat(0xffd23f, { basic: true }));
     this.arrow.rotation.x = Math.PI;
     game.world.add(this.arrow);
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.48, 0.61, 36),
+      new THREE.MeshBasicMaterial({ color: 0xffdb69, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+    this.ring.rotation.x = -Math.PI / 2;
+    this.ring.visible = false;
+    game.world.add(this.ring);
   }
   step() {
     const g = this.game;
     const p = g.player;
     const mill = g.machines.find((m) => m.id === 'mill');
-    if (!p.everPicked && p.carry.length === 0 && mill.input.length === 0 && mill.made === 0) {
-      return { x: g.station('rack').pad.x, z: g.station('rack').pad.z, text: (TOUCH ? 'Use the joystick or tap the floor. ' : 'Click the floor or use WASD. ') + 'Grab stock from the raw rack.' };
+    if (!g.servedOnce) {
+      if (p.carry.some((i) => i.partId === 'bracket')) return { ...g.counter.serve, walk: true, text: '4 / 5 · Deliver your bracket at the order counter.' };
+      if (mill.output.length) {
+        if (p.carry.length + (p.carry.res || 0) >= g.econ.carryCap() && p.carry.some((item) => mill.accepts(item))) {
+          return { ...mill.inPad, walk: true, text: 'Free a carry slot at the blue input pad first.' };
+        }
+        return { ...mill.outPad, walk: true, text: '3 / 5 · Pick up your bracket at the green output pad.' };
+      }
+      if (mill.state === 'run' || mill.input.length || mill.input.res) {
+        return { x: mill.x, z: mill.z, text: 'Watch the blank become a bracket.' };
+      }
+      if (p.carry.some((i) => i.kind === 'stock' || i.kind === 'cut') || p.carry.res) {
+        return { ...mill.inPad, walk: true, text: '2 / 5 · Load the mill at the blue input pad.' };
+      }
+      return { ...g.station('rack').pad, walk: true, text: '1 / 5 · Pick up an aluminum blank.' };
     }
-    if (mill.made === 0 && mill.state !== 'run' && mill.output.length === 0 && !p.carry.some((i) => i.kind === 'part')) {
-      return { x: mill.inPad.x, z: mill.inPad.z, text: 'Stand on the mill INPUT pad. Stock drops in on its own.' };
+    if (!g.flags.boot && g.cashPiles.length) {
+      return { ...g.counter.cash, walk: true, text: '5 / 5 · Collect your payout.' };
     }
-    if (mill.state === 'run' && mill.output.length === 0 && !p.carry.some((i) => i.kind === 'part')) {
-      return { x: mill.x, z: mill.z, text: 'Watch the mill clamp, cut, and eject. Green means a finished part is ready.' };
-    }
-    if (!g.servedOnce && (mill.output.length || p.carry.some((i) => i.kind === 'part'))) {
-      if (p.carry.some((i) => i.kind === 'part')) return { x: g.counter.serve.x, z: g.counter.serve.z, text: 'Deliver the bracket to the order counter.' };
-      return { x: mill.outPad.x, z: mill.outPad.z, text: 'Pick up the bracket on the OUTPUT pad.' };
-    }
-    if (!g.flags.boot && g.econ.runEarned > 0) {
-      const boot = CONFIG.unlocks[0]._rec;
-      return { x: boot.x, z: boot.z, text: 'Collect the cash, then stand on the glowing pad to buy Work Boots.' };
-    }
-    if (g.cashPiles.length && !g.flags.boot) return { x: g.counter.cash.x, z: g.counter.cash.z, text: 'Stand on the cash pad to pocket the payout.' };
     return null;
   }
   update(dt) {
     this.t += dt;
-    const s = this.t < 120 ? this.step() : null;
+    const s = this.game.econ.runEarned === 0 || this.t < 120 ? this.step() : null;
     this.arrow.visible = !!s;
+    this.ring.visible = !!s?.walk;
     if (s) {
       this.arrow.position.set(s.x, 2.15 + Math.sin(this.t * 4) * 0.12, s.z);
-      this.game.ui.setTip(s.text);
+      this.ring.position.set(s.x, 0.077, s.z);
+      this.ring.scale.setScalar(1 + Math.sin(this.t * 5) * 0.13);
+      this.game.ui.setTip(s.text, s.walk === true);
     } else this.game.ui.setTip('');
   }
 }

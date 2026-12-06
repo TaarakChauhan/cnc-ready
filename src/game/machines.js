@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { Sfx } from '../platform/browser.js';
 import { addBox, addCyl, makeLabel } from '../render/assets.js';
+import { workshopModel } from '../render/workshop.js';
+import { buildItemMesh } from '../render/models.js';
 import { damp } from '../core/math.js';
-import { freeSlots, cyclePhase } from '../core/production.js';
+import { freeSlots, cyclePhase, ProductionWindow } from '../core/production.js';
 
 class Machine {
   constructor(game, type, x, z, id) {
@@ -35,6 +37,7 @@ class Machine {
     this.recipe = null;
     this.manual = null;
     this.made = 0;
+    this.history = new ProductionWindow();
     this.pop = 1;
     this.buildVisual();
     this.visual.scale.set(1.08, 1.1, 1.03);
@@ -52,6 +55,7 @@ class Machine {
       addBox(this.root, 1.11, 0.015, 0.84, px, 0.047, zPad, color, 'decal');
       for (const pz of [-0.36, 0.36]) addBox(this.root, 1.04, 0.007, 0.026, px, 0.058, zPad + pz, 0xa8ced0, 'decal');
     }
+    if (this.id === 'mill') this.outAnchor.add(workshopModel('tray'));
     game.addObstacle(x - this.hw, x + this.hw, z - this.hd, z + this.hd, this.id);
     game.addPad({ x: this.inPad.x, z: this.inPad.z, kind: 'in-' + this.id, use: (p) => this.takeFromPlayer(p) });
     game.addPad({ x: this.outPad.x, z: this.outPad.z, kind: 'out-' + this.id, use: (p) => this.giveToPlayer(p) });
@@ -79,6 +83,7 @@ class Machine {
     return { mill: 'CNC Mill', lathe: 'CNC Lathe', fiveaxis: '5-Axis' }[this.machineType];
   }
   buildVisual() {
+    if (this.machineType === 'mill') return this.buildMillModel();
     const v = this.visual;
     const body = this.machineType === 'fiveaxis' ? 0xc98232 : this.machineType === 'lathe' ? 0x33696e : 0xdce3e6;
     addBox(v, this.hw * 2, 0.22, this.hd * 2, 0, 0.12, 0, 0x9aa3ad, 'steel');
@@ -131,6 +136,53 @@ class Machine {
     this.workAnchor = new THREE.Group();
     this.workAnchor.position.set(0, 0.9, 0.2);
     v.add(this.workAnchor);
+  }
+  buildMillModel() {
+    const v = this.visual;
+    v.add(workshopModel('millShell'));
+    this.door = workshopModel('millDoor');
+    this.door.position.set(-0.22, 1.215, 0.864);
+    this.doorClosed = this.door.position.x;
+    v.add(this.door);
+    const pane = addBox(this.door, 1.42, 0.66, 0.024, 0, 0, -0.013, 0xa2d2e3, 'glass');
+    // Keep slight reflections without hiding the cutter and blank behind it.
+    pane.material = pane.material.clone();
+    pane.material.userData.shared = false;
+    pane.material.opacity = 0.15;
+    pane.material.depthWrite = false;
+    this.head = workshopModel('millHead');
+    this.headBase = 1.45;
+    this.head.position.set(0, this.headBase, 0.15);
+    this.spindle = workshopModel('millTool');
+    this.head.add(this.spindle);
+    v.add(this.head);
+    const vise = workshopModel('millVise');
+    vise.position.set(0, 0.827, 0.23);
+    v.add(vise);
+    this.jaws = [-1, 1].map((side) => {
+      const jaw = workshopModel('millJaw');
+      jaw.position.set(side * 0.43, 0.877, 0.23);
+      v.add(jaw);
+      return jaw;
+    });
+    this.workAnchor = new THREE.Group();
+    this.workAnchor.position.set(0, 0.841, 0.24);
+    v.add(this.workAnchor);
+    this.blankPreview = buildItemMesh('stock');
+    this.blankPreview.scale.set(2.8, 0.82, 1.06);
+    this.bracketPreview = buildItemMesh('part', 'bracket');
+    this.bracketPreview.scale.setScalar(1.18);
+    this.blankPreview.visible = this.bracketPreview.visible = false;
+    this.workAnchor.add(this.blankPreview, this.bracketPreview);
+    this.light = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.086, 0.12, 16),
+      new THREE.MeshBasicMaterial({ color: 0x8298a8 }));
+    this.light.position.set(0.91, 2.09, -0.70);
+    v.add(this.light);
+    this.barBg = addBox(v, 1.24, 0.046, 0.11, 0, 1.877, 0.727, 0x17242f, 'rubber');
+    this.bar = addBox(v, 1.20, 0.049, 0.08, 0, 1.882, 0.743, 0x41dca3, 'basic');
+    this.taskLight = new THREE.PointLight(0xd8f4ff, 1.45, 2.35, 2);
+    this.taskLight.position.set(-0.35, 1.52, 0.56);
+    v.add(this.taskLight);
   }
   setLight(hex) { this.light.material.color.setHex(hex); }
   cycleMode() {
@@ -237,6 +289,7 @@ class Machine {
     this.workAnchor.add(item.mesh);
     item.mesh.position.set(0, 0, 0);
     this.recipe = recipe;
+    this._visualStage = null;
     this.make = make;
     this.changeover = this.lastRecipe && this.lastRecipe !== recipe.id ? CONFIG.changeover : 0;
     this.cycle = this.game.econ.cycleTime(recipe.time, item.kind === 'cut') + this.changeover;
@@ -247,44 +300,75 @@ class Machine {
   finish() {
     if (this.working) this.game.retire(this.working);
     this.working = null;
-    for (let i = 0; i < this.make; i++) {
-      if (this.output.length >= this.outCap) break;
-      const item = this.game.createItem(this.recipe.kind, this.recipe.partId);
+    const recipe = this.recipe;
+    const batch = [];
+    for (let i = 0; i < this.make && this.trayFree() > 0; i++) {
+      const item = this.game.createItem(recipe.kind, recipe.partId);
       this.output.push(item);
-      item.mesh.scale.setScalar(0.2);
-      item.squash = 1;
+      batch.push(item);
     }
-    this.game.layoutStack(this.outAnchor, this.output, 'pad');
-    this.made += this.make;
-    this.lastRecipe = this.recipe.id;
+    this.made += batch.length;
+    this.lastRecipe = recipe.id;
     this.state = 'idle';
     this.recipe = null;
     this.setLight(0x3ddc78);
-    this.game.fx.burst(this.root.localToWorld(new THREE.Vector3(0, 1.1, this.hd)), 0xffc857, 10);
-    Sfx.tone(520, 0.05, 'square', 0.03);
+    if (batch.length) this.showEjection({ machineId: this.id, partId: recipe.partId, items: batch });
+    this.game.layoutStack(this.outAnchor, this.output, 'pad');
+  }
+  showEjection(event) {
+    // Cosmetics consume the committed batch; they never create or reserve inventory.
+    const exit = this.visual.localToWorld(new THREE.Vector3(0, 0.89, 0.75));
+    for (const item of event.items) {
+      item.eject = {
+        start: this.outAnchor.worldToLocal(exit.clone()),
+        at: this.game.time
+      };
+    }
+    const tray = this.outAnchor.getWorldPosition(new THREE.Vector3());
+    tray.y += 0.26;
+    this.game.fx.burst(tray, 0xffcf79, 7);
+    Sfx.metalTap();
+
   }
   update(dt) {
     this.tryStart();
+    this.history.record(this.state === 'run' ? 'running' : this.state === 'blocked' ? 'pickup' : 'stock', dt);
     if (this.state === 'run') {
       this.timer += dt;
       if (this.timer >= this.cycle) this.finish();
     }
     const stage = this.stage();
     const cutting = stage === 'Cutting';
+    if (stage === 'Clamping' && this._visualStage !== stage) Sfx.clamp();
+    this._visualStage = stage;
+    if (this.jaws) {
+      const bracket = this.recipe?.partId === 'bracket';
+      if (this.working) this.working.mesh.visible = !bracket;
+      this.blankPreview.visible = Boolean(bracket && stage !== 'Ejecting');
+      this.bracketPreview.visible = Boolean(bracket && stage === 'Ejecting');
+      const closed = stage === 'Clamping' || cutting;
+      this.jaws.forEach((jaw, i) => {
+        jaw.position.x = damp(jaw.position.x, (i ? 1 : -1) * (closed ? 0.30 : 0.46), 21, dt);
+      });
+    }
+    if (this.taskLight) this.taskLight.intensity = damp(this.taskLight.intensity, cutting ? 3.8 : 1.45, 11, dt);
     if (cutting && this.spindle) this.spindle.rotation.y += dt * (16 + this.game.econ.levels.spindle * 2);
     if (cutting && this.chuck) this.chuck.rotation.x += dt * 10;
     if (this.head) {
       const f = cutting ? (this.timer - this.changeover) / (this.cycle - this.changeover) : 0;
-      this.head.position.y = damp(this.head.position.y, this.headBase - (cutting ? 0.23 + Math.sin(f * 17) * 0.035 : 0), 14, dt);
-      this.head.position.x = damp(this.head.position.x, cutting ? Math.sin(f * 9) * 0.14 : 0, 14, dt);
+      this.head.position.y = damp(this.head.position.y, this.headBase - (cutting ? (this.taskLight ? 0.117 : 0.23) + Math.sin(f * 17) * 0.035 : 0), 14, dt);
+      this.head.position.x = damp(this.head.position.x, cutting ? Math.sin(f * 9) * 0.25 : 0, 14, dt);
     }
     if (cutting && Math.random() < dt * 7) {
-      const coolant = this.root.localToWorld(new THREE.Vector3((Math.random() - 0.5) * 0.35, 0.98, 0.34));
+      const coolant = this.head
+        ? this.head.localToWorld(new THREE.Vector3((Math.random() - 0.5) * 0.15, -0.36, 0.057))
+        : this.root.localToWorld(new THREE.Vector3(0, 0.98, 0.34));
       this.game.fx.burst(coolant, 0x98dce8, 1);
     }
     const p = this.state === 'run' ? Math.min(1, this.timer / this.cycle) : 0;
     this.bar.scale.x = Math.max(0.02, p);
     this.bar.position.x = -0.6 + 0.6 * p;
+    if (this.head) this.head.position.z = damp(this.head.position.z, cutting ? 0.29 + Math.cos(this.timer * 8) * 0.13 : 0.15, 12, dt);
     const open = !stage || stage === 'Setting up' || stage === 'Ejecting';
     this.door.position.x = damp(this.door.position.x, this.doorClosed - (open ? 0.42 : 0), 18, dt);
     this.visual.position.x = cutting ? Math.sin(this.game.time * 55) * 0.006 : 0;
@@ -327,19 +411,15 @@ class Station {
 
 function buildRack(game) {
   const s = new Station(game, { id: 'rack', kind: 'rack', x: -6.7, z: -4.65, hw: 0.72, hd: 0.5, solid: true, inCap: 0, outCap: 99 });
-  addBox(s.root, 1.46, 0.12, 1.0, 0, 0.08, 0, 0x354350, 'steel');
-  for (const x of [-0.63,0.63]) for(const z of [-0.4,0.4])
-    addBox(s.root, 0.09, 1.62, 0.09, x, 0.86, z, 0x2e647a, 'paint');
-  for (let i = 0; i < 3; i++) {
-    const y = 0.42 + i * 0.41;
-    addBox(s.root, 1.30, 0.055, 0.88, 0, y, 0, 0x698394, 'steel');
-    addBox(s.root, 1.39, 0.085, 0.042, 0, y, 0.43, 0xe9a92f, 'paint');
-    for (let j=0;j<4;j++) addBox(s.root,0.17,0.082,0.44,-0.44+j*0.29,y+0.07,0,0xc0d1da,'aluminum');
-  }
+  s.root.add(workshopModel('rack'));
   const label = makeLabel('Raw stock\nwalk in to grab', { w: 256, h: 128, sx: 1.5, sy: 0.75 });
   label.position.set(0, 2.0, 0.4);
   s.root.add(label);
   s.pad = { x: s.x, z: s.z + s.hd + 0.95 };
+  addBox(s.root, 1.45, 0.026, 1.03, 0, 0.025, s.pad.z - s.z, 0x376582, 'paint');
+  for (const edge of [-0.45, 0.45]) {
+    addBox(s.root, 1.37, 0.007, 0.038, 0, 0.042, s.pad.z - s.z + edge, 0x8ec4d5, 'decal');
+  }
   const anchor = new THREE.Group();
   anchor.position.set(0, 0.2, s.hd + 0.2);
   s.root.add(anchor);
@@ -489,16 +569,7 @@ function buildCounter(game) {
   const root = new THREE.Group();
   root.position.set(x, 0, z);
   game.world.add(root);
-  addBox(root, hw * 2, 0.88, hd * 2, 0, 0.46, 0, 0x344857, 'paint');
-  addBox(root, hw * 2, 0.08, hd * 2 + 0.06, 0, 0.96, 0, 0xd5c4a4, 'paint');
-  for (const x of [-1.72,0,1.72]) {
-    addBox(root, 1.56, 0.55, 0.035, x, 0.49, -hd-0.015, 0x476276, 'paint');
-    addBox(root, 0.4, 0.04, 0.055, x, 0.67, -hd-0.05, 0xb5c5ca, 'steel');
-  }
-  addBox(root, hw * 2, 0.06, 0.025, 0, 0.81, -hd-0.018, 0xe6ae39, 'paint');
-  addBox(root, 0.45, 0.28, 0.35, 1.5, 1.2, 0, 0x222831);
-  addBox(root, 0.28, 0.22, 0.04, 1.5, 1.28, 0.18, 0x80ffdb, true);
-  addCyl(root, 0.1, 0.1, 0.08, -1.7, 1.12, 0, 0xffd166, 12);
+  root.add(workshopModel('counter'));
   const label = makeLabel('Order counter', { w: 256, h: 80, sx: 1.6, sy: 0.5 });
   label.position.set(0, 1.7, 0);
   root.add(label);

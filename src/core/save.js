@@ -26,6 +26,9 @@ export function normalizeSave(data) {
     prestige: Number.isFinite(data.prestige) ? Math.max(1, data.prestige) : 1,
     level: Math.max(1, amount(data.level, CONFIG.levels.length)),
     servedOnce: data.servedOnce === true, levels, flags, paid, workers,
+    starterChoice: flags.boot && data.starterChoice === 'cart' ? 'cart' : 'boots',
+    operatorPriority: flags.operator && ['mill', 'lathe', 'mill2', 'fiveaxis'].includes(data.operatorPriority)
+      ? data.operatorPriority : null,
     sound: data.sound !== false
   };
 }

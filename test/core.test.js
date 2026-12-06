@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decodeSave, normalizeSave } from '../src/core/save.js';
-import { cyclePhase, freeSlots, capacityPercent } from '../src/core/production.js';
+import { cyclePhase, freeSlots, capacityPercent, ProductionWindow } from '../src/core/production.js';
 
 test('stock reservations consume output capacity and a tray never has negative space', () => {
   assert.equal(freeSlots(4, 2, 1), 1);
@@ -45,4 +45,26 @@ test('invalid saves fail safely; valid fields in partially bad saves are bounded
   assert.deepEqual(fixed.flags, { boot: true, operator: true });
   assert.deepEqual(fixed.paid, { carry: 29 });
   assert.deepEqual(fixed.workers, { operator: 3 });
+});
+
+test('rolling production only counts the most recent simulation minute', () => {
+  const shift = new ProductionWindow();
+  shift.record('running', 20);
+  shift.record('stock', 20);
+  shift.record('pickup', 20);
+  assert.deepEqual(shift.snapshot(), { running: 33, pickup: 33, stock: 34 });
+  shift.record('pickup', 20);
+  assert.deepEqual(shift.snapshot(), { running: 0, pickup: 67, stock: 33 });
+  shift.record('running', 60);
+  assert.deepEqual(shift.snapshot(), { running: 100, pickup: 0, stock: 0 });
+});
+
+test('starter cart and operator priority restore only with their unlocks', () => {
+  const data = { v: 1, cash: 9, starterChoice: 'cart', operatorPriority: 'lathe' };
+  assert.equal(normalizeSave(data).starterChoice, 'boots');
+  assert.equal(normalizeSave(data).operatorPriority, null);
+  data.flags = { boot: true, operator: true };
+  assert.equal(normalizeSave(data).starterChoice, 'cart');
+  assert.equal(normalizeSave(data).operatorPriority, 'lathe');
+  assert.equal(normalizeSave({ ...data, operatorPriority: 'unknown' }).operatorPriority, null);
 });

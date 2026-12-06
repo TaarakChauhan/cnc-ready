@@ -125,7 +125,11 @@ function runTests(g) {
   assert($('line-sheet').hidden, 'production board did not close');
 
   // Unlock drain conserves integer cash.
-  const boot = CONFIG.unlocks[0]._rec;
+  const beforeChoice = g.econ.cash;
+  assert(g.buyStarter('boots'), 'work boots unavailable at first payout');
+  assert(g.econ.levels.speed === 1 && g.econ.cash === beforeChoice - 12, 'boots did not apply exactly once');
+  assert(!g.buyStarter('cart'), 'allowed both starter upgrades');
+  const boot = CONFIG.unlocks.find((u) => u.id === 'carry')._rec;
   g.econ.cash = 5;
   const start = g.econ.cash + boot.paid;
   g.player.root.position.set(boot.x, 0, boot.z);
@@ -152,9 +156,19 @@ function runTests(g) {
   assert(mill.stage() === 'Cutting', 'mill did not enter the cutting stage');
   mill.timer = mill.changeover + (mill.cycle - mill.changeover) * 0.92;
   assert(mill.stage() === 'Ejecting' && mill.output.length === waitingOutput, 'part appeared before unloading');
+  let landed = 0;
+  const originalEjection = mill.showEjection.bind(mill);
+  mill.showEjection = (event) => {
+    landed++;
+    assert(event.machineId === 'mill' && event.partId === 'bracket' && event.items.length === 1, 'bad ejection payload');
+    originalEjection(event);
+  };
   mill.timer = mill.cycle;
   mill.update(0.016);
   assert(mill.output.length === waitingOutput + 1 && mill.lineStatus().tone === 'ready', 'finished work did not appear on the tray');
+  mill.update(0.016);
+  mill.showEjection = originalEjection;
+  assert(landed === 1, 'expected exactly one ejection event after tray unblocked');
   // Gear two-step: blank on the lathe becomes a gear. Build a temporary lathe if needed.
   g.flags.lathe = true;
   g.flags.gear = true;
@@ -245,7 +259,16 @@ function runTests(g) {
   assert(carryRec && carryRec.paid === 9 && !carryRec.done, 'partial pad ' + (carryRec && carryRec.paid));
   assert(restored.tutorial.t >= 120, 'tutorial still on for a saved shop');
   assert(restored.ui.milestoneQ.length === 0, 'quiet restore popped a milestone');
+  const preferred = restored.machines.find((m) => m.id === 'lathe');
+  const stockChecks = restored.machines.map((m) => m.needsStock);
+  restored.machines.forEach((m) => { m.needsStock = () => true; });
+  restored.operatorPriority = preferred.id;
+  assert(restored.hungryMachine() === preferred, 'operator ignored the preferred machine');
+  preferred.needsStock = () => false;
+  assert(restored.hungryMachine()?.id === 'mill', 'operator did not fall back');
+  restored.machines.forEach((m, i) => { m.needsStock = stockChecks[i]; });
   const again = restored.exportState();
+  assert(again.operatorPriority === 'lathe', 'crew priority not exported');
   assert(again.cash === 4321 && again.flags.dock && again.flags.office && again.workers.operator === 2, 'round-trip export');
   restored.unmount();
   CONFIG.unlocks.forEach((u, i) => { u._rec = keptRecs[i]; });

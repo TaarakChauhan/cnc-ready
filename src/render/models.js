@@ -1,17 +1,26 @@
 import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+import { workshopModel } from './workshop.js';
+
+// The order badge matches the footprint and holes authored in Blender.
+const bracketOutline = [[0,0],[26,0],[26,10],[10,10],[10,26],[0,26]];
+const bracketHoles = [[5,19],[19,5]];
+const bracketBadge = 'M' + bracketOutline.map(([x,y]) => x + ' ' + y).join('L') + 'Z' +
+  bracketHoles.map(([x,y]) => 'M' + (x-2) + ' ' + y + 'a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z').join('');
+function partBadge(id) { return CONFIG.parts[id]?.visual === 'angle-bracket' ? bracketBadge : ''; }
+
 import { mat, addBox, addCyl } from '../render/assets.js';
 
 function buildItemMesh(kind, partId) {
+  if (kind === 'stock' || (kind === 'part' && partId === 'bracket')) {
+    return workshopModel(kind === 'stock' ? 'stock' : 'bracket');
+  }
   const g = new THREE.Group();
-  if (kind === 'stock') addBox(g, 0.16, 0.16, 0.44, 0, 0.1, 0, 0xd5dde3, 'aluminum');
-  else if (kind === 'cut') addBox(g, 0.2, 0.12, 0.22, 0, 0.08, 0, 0x9aa3ab, 'steel');
+  if (kind === 'cut') addBox(g, 0.2, 0.12, 0.22, 0, 0.08, 0, 0x9aa3ab, 'steel');
   else if (kind === 'blank') addCyl(g, 0.12, 0.12, 0.08, 0, 0.06, 0, 0xc6a15a, 16, 'steel');
   else if (kind === 'crate') {
     addBox(g, 0.34, 0.26, 0.34, 0, 0.16, 0, 0x8d5a32, 'wood');
     addBox(g, 0.36, 0.04, 0.08, 0, 0.3, 0, 0xc4a574, 'wood');
-  } else if (partId === 'bracket') {
-    addBox(g, 0.3, 0.06, 0.12, 0, 0.05, 0, 0xd5dde3, 'aluminum');
-    addBox(g, 0.08, 0.16, 0.12, -0.11, 0.12, 0, 0xd5dde3, 'aluminum');
   } else if (partId === 'shaft') {
     const c = addCyl(g, 0.045, 0.045, 0.38, 0, 0.08, 0, 0xb7c0c7, 16, 'steel');
     c.rotation.z = Math.PI / 2;
@@ -109,4 +118,4 @@ function animatePerson(p, speed, dt, carrying) {
 // Economy
 // ---------------------------------------------------------------------------
 
-export { buildItemMesh, makePerson, animatePerson };
+export { buildItemMesh, makePerson, animatePerson, partBadge };

@@ -14,7 +14,7 @@ The public site runs without installing anything. To make a local version, run `
 4. Pick up the finished bracket on the **output** pad.
 5. Deliver it to the order counter. The client pays when the order is complete.
 6. Stand on the cash pad to pocket the bills.
-7. Stand on a glowing pad to buy the next upgrade. Cash drains while you stand there, and a partial payment is kept if you walk off.
+7. Choose Work Boots or a Stock Cart after the first payout. Later, stand on glowing pads to buy more upgrades; partial payments are kept if you walk off.
 
 The first client always orders one aluminum bracket. Later clients ask for bigger jobs.
 
@@ -124,3 +124,9 @@ Balance data is in `src/config.js`. Architecture, release checks, and project no
 ## Deploy
 
 The existing public Vercel project is **cnc-ready**. Its Git source is `TaarakChauhan/cnc-ready`, branch `main`. Vercel installs locked dependencies, runs `npm run check`, and serves only the contents of `dist`. The generated HTML is not edited by hand. See [release and rollback instructions](docs/RELEASE.md).
+
+## Blender workshop assets
+
+The opening workshop now uses Blender-authored mills, the stock rack, the counter, the output tray, blanks and brackets. The sliding guard, vise and spindle are driven by the existing production rules. The first payout offers Work Boots or a Stock Cart. In the Production board, you can see what is blocking the line and set the operator’s priority after hiring one.
+
+The release keeps the existing `cnc-ready-v1` browser save. The separate offline previews use different keys and do not upload their progress. Unfinished orders and carried parts remain transient.

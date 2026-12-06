@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#151d26">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="cnc-ready-release" content="2.0.0">
+<meta name="cnc-ready-release" content="2.1.0">
 <link rel="canonical" href="https://cnc-ready.vercel.app/">
 <meta property="og:title" content="CNC Ready | Factory Tycoon">
 <meta property="og:description" content="Run a machine shop. Fill orders, upgrade the line, and grow from one mill into a factory.">
@@ -25,12 +25,19 @@
     <div class="pill" id="zone-pill">Garage<br>x1</div>
   </div>
   <div id="goal">Next: grab stock and run the mill</div>
-  <div id="tip"></div>
+  <div id="tip" hidden><span id="tip-text"></span><button id="tip-go" class="btn" type="button" hidden>Walk there</button></div>
+  <section id="starter-choice" aria-label="First upgrade" hidden>
+    <strong>Your first upgrade</strong>
+    <div class="starter-options">
+      <button class="btn" type="button" data-starter="boots">Work Boots <span>Walk 12% faster</span><small class="starter-price"></small></button>
+      <button class="btn" type="button" data-starter="cart">Stock Cart <span>Carry 2 more items</span><small class="starter-price"></small></button>
+    </div>
+  </section>
   <aside id="line-hud" aria-label="Production status" hidden>
     <div id="line-name">Production</div><div id="line-state"></div><div id="line-count"></div>
     <div id="line-meter" aria-hidden="true"><div id="line-fill"></div></div>
   </aside>
-  <div id="order-chip"><i id="swatch"></i><div id="order-text">Waiting for a client…</div></div>
+  <div id="order-chip"><svg id="part-badge" viewBox="-2 -2 30 30" aria-hidden="true" hidden><path fill="currentColor" fill-rule="evenodd"/></svg><i id="swatch" aria-hidden="true"></i><div id="order-text">Waiting for a client…</div></div>
   <div id="btns">
     <button class="btn" id="btn-sound" type="button">Sound on</button>
     <button class="btn" id="btn-line" type="button" aria-controls="line-sheet" aria-expanded="false">Production</button>
@@ -43,6 +50,10 @@
   <section id="line-sheet" class="sheet" aria-labelledby="line-sheet-title" hidden>
     <div class="sheet-head"><h2 id="line-sheet-title">Production board</h2><button class="btn" id="btn-line-close" type="button">Close</button></div>
     <p class="line-sheet-note">See what is running and what needs your attention.</p>
+    <label id="crew-control" hidden>Operator priority
+      <select id="crew-priority" aria-describedby="crew-help"></select>
+      <span id="crew-help">The crew feeds this machine first, then helps elsewhere.</span>
+    </label>
     <div id="line-board"></div>
   </section>
   <div id="milestone"><h2></h2><p></p></div>

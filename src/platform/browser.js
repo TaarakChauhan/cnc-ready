@@ -106,6 +106,13 @@ const Sfx = {
     if (this.ctx.state === 'suspended') this.ctx.resume();
     return this.ctx;
   },
+  clamp() {
+    this.tone(126, 0.066, 'triangle', 0.07);
+  },
+  metalTap() {
+    this.tone(728, 0.10, 'triangle', 0.052);
+    this.tone(1110, 0.045, 'sine', 0.034);
+  },
   tone(freq, dur, type, gain) {
     if (TESTING || !Input.soundWanted) return;
     const ctx = this.ensure();

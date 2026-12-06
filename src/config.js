@@ -10,10 +10,11 @@ const CONFIG = {
   cutSpeed: 0.7,
   changeover: 0.6,
   starterTray: 4,
+  starterCart: { slots: 2 },
   prestigeStep: 0.25,
   prestigeGate: 10000,
   parts: {
-    bracket:  { name: 'Aluminum Bracket', price: 8,  time: 2.3,  color: '#dfe6ea' },
+    bracket:  { visual: 'angle-bracket', name: 'Aluminum Bracket', price: 8,  time: 2.3,  color: '#dfe6ea' },
     shaft:    { name: 'Steel Shaft',      price: 18, time: 3.4,  color: '#6d7b86' },
     flange:   { name: 'Flange',           price: 26, time: 4.0,  color: '#d4a373' },
     gear:     { name: 'Gear',             price: 42, time: 3.2,  color: '#f4b942' },

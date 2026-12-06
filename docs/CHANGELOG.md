@@ -1,3 +1,9 @@
+# 2.1.0 · Blender workshop (2026-12-05)
+
+- Blender-authored mills, stock rack, counter, first-job materials and output tray.
+- Guided first bracket, starter upgrade choice, machine bottleneck history, and operator priorities.
+- Existing local saves keep their original key and restore progress.
+
 # Changelog
 
 ## 2.0.0

@@ -11,7 +11,7 @@ class EconomyManager {
     this.levels = { speed: 0, carry: 0, spindle: 0, output: 0, price: 0, clients: 0, workerSpeed: 0, workerCarry: 0, managers: 0 };
     this.passiveFrac = 0;
   }
-  carryCap() { return CONFIG.player.carry + this.levels.carry; }
+  carryCap() { return CONFIG.player.carry + this.levels.carry + (this.game.starterChoice === 'cart' ? CONFIG.starterCart.slots : 0); }
   playerSpeed() { return CONFIG.player.speed * (1 + 0.12 * this.levels.speed); }
   workerSpeed() { return 3.35 * (1 + 0.16 * this.levels.workerSpeed); }
   workerCap(role) {

@@ -19,8 +19,24 @@ class Player {
     this.xferCd = 0;
     this.everPicked = false;
     this.speed = 0;
+    this.cart = new THREE.Group();
+    this.cart.position.set(0, 0, 0.64);
+    this.cart.visible = false;
+    addBox(this.cart, 0.62, 0.11, 0.58, 0, 0.20, 0.04, 0xdb9e37, 'paint');
+    for (const side of [-1, 1]) {
+      const wheel = addCyl(this.cart, 0.125, 0.125, 0.075, side * 0.33, 0.13, 0.07, 0x27343c, 12, 'rubber');
+      wheel.rotation.z = Math.PI / 2;
+      addBox(this.cart, 0.04, 0.41, 0.035, side * 0.24, 0.37, -0.20, 0xa6bbc7, 'steel');
+    }
+    addBox(this.cart, 0.53, 0.045, 0.045, 0, 0.58, -0.20, 0x27343c, 'rubber');
+    this.cartLoad = new THREE.Group();
+    this.cartLoad.position.set(0, 0.28, 0.04);
+    this.cart.add(this.cartLoad);
+    this.person.visual.add(this.cart);
   }
-  get carryAnchor() { return this.person.carry; }
+  get carryAnchor() {
+    return this.game.starterChoice === 'cart' ? this.cartLoad : this.person.carry;
+  }
   update(dt) {
     const basis = this.game.cameraBasis();
     const stick = readMove();
@@ -66,8 +82,9 @@ class Player {
       this.game.marker.visible = !!Input.pointer;
       if (Input.pointer) this.game.marker.position.set(Input.pointer.x, 0.04, Input.pointer.z);
     }
-    animatePerson(this.person, this.speed * this.game.econ.playerSpeed(), dt, this.carry.length > 0);
-    this.game.layoutStack(this.carryAnchor, this.carry, 'carry', this.speed);
+    this.cart.visible = this.game.starterChoice === 'cart';
+    animatePerson(this.person, this.speed * this.game.econ.playerSpeed(), dt, this.carry.length > 0 && !this.cart.visible);
+    this.game.layoutStack(this.carryAnchor, this.carry, this.cart.visible ? 'pad' : 'carry', this.speed);
     this.xferCd -= dt;
     const pad = this.game.nearestPad(this.root.position.x, this.root.position.z);
     this.stand = pad;
@@ -84,6 +101,7 @@ class Client {
     this.payMult = opts.payMult;
     this.patience = opts.patience;
     this.maxPatience = opts.patience;
+    this.tutorialOrder = !!opts.tutorialOrder;
     this.slot = 0;
     this.leaving = false;
     this.angry = false;
@@ -140,7 +158,7 @@ class Client {
       animatePerson(this.person, 0, dt, false);
       if (this.leaving) this.dead = true;
       else {
-        this.patience -= dt;
+        if (!this.tutorialOrder || this.game.servedOnce) this.patience -= dt;
         if (this.patience <= 0) this.bail();
       }
     }

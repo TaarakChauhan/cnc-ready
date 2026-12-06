@@ -141,3 +141,25 @@
     #tip { font-size:12px; }
     #start-card { padding:18px 22px; }
   }
+  #ui [hidden] { display:none !important; }
+  #tip:not([hidden]) { display:flex;align-items:center;gap:8px; width:max-content; }
+  #tip-go {font-size:12px;white-space:nowrap;padding:7px 10px;color:#172431;background:#ffc449;border-color:#ffdd8b;}
+  #part-badge { width:28px;height:28px;flex:none;color:#deebf3; }
+  #starter-choice {position:absolute;top:63px;left:50%;transform:translateX(-50%);width:min(360px,92vw); background:#18232ef5;border:1px solid #6d5d40;border-radius:12px;padding:10px;box-shadow:0 12px 32px #10192399;text-align:center;}
+  #starter-choice strong {font-size:13px;color:#ffd06b;display:block;margin:0 0 8px;}
+  .starter-options {display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+  .starter-options .btn {font-size:14px;padding:8px 6px;line-height:1.2;}
+  .starter-options span,.starter-options small {display:block;font-size:11px;margin-top:4px;}
+  .starter-options span {color:#d4e5ef;font-weight:600;}
+  .starter-options small {color:#ffd476;}
+  .line-activity {color:#c8dce8;font-size:11px;margin-top:7px;}
+  .line-advice {color:#ffd790;font-size:11px;margin-top:5px;}
+  #crew-control {display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:center;margin:0 0 10px;padding:8px 10px;border-radius:9px;background:#263747;font-size:13px;font-weight:750;}
+  #crew-control select {width:100%;min-height:32px;color:#fff;background:#152737;border:1px solid #657d90;border-radius:5px;padding:4px;font:inherit;}
+  #crew-help {grid-column:1/-1;font-size:11px;color:#c7d7e4;font-weight:500;}
+  @media (max-width:760px) {
+    #goal {top:calc(58px + env(safe-area-inset-top));}
+    #tip,#starter-choice {top:calc(96px + env(safe-area-inset-top));}
+    #line-hud {top:calc(154px + env(safe-area-inset-top));}
+    #starter-choice:not([hidden]) ~ #line-hud {top:calc(224px + env(safe-area-inset-top));}
+  }

@@ -43,6 +43,8 @@ class Game {
     this.uid = 1;
     this.level = 1;
     this.servedOnce = false;
+    this.starterChoice = 'boots';
+    this.operatorPriority = null;
     this.spawnIn = 0.4;
     this.truckIn = 8;
     this.shake = 0;
@@ -85,6 +87,8 @@ class Game {
       flags: flags,
       paid: paid,
       workers: workers,
+      starterChoice: this.starterChoice,
+      operatorPriority: this.operatorPriority,
       sound: Input.soundWanted
     };
   }
@@ -103,6 +107,8 @@ class Game {
     this.level = Math.max(1, Math.round(Number(data.level)) || 1);
     this.servedOnce = !!data.servedOnce;
     const flags = data.flags || {};
+    this.starterChoice = flags.boot && data.starterChoice === 'cart' ? 'cart' : 'boots';
+    this.operatorPriority = data.operatorPriority ?? null;
     if (econ.runEarned > 0 || this.servedOnce || Object.keys(flags).length) this.tutorial.t = 999;
     CONFIG.unlocks.forEach((u) => {
       if (!flags[u.id] || !u._rec || u._rec.done) return;
@@ -288,7 +294,15 @@ class Game {
     const paint = (x,z,w,d,c) => addBox(floor,w,0.012,d,x,0.008,z,c,'decal');
     // Painted traffic lanes and darker work cells break up the slab and orient the player.
     paint(-4.25,-3.38,7.7,1.15,0x7897a5);
-    paint(-0.04,-4.84,3.6,2.72,0x758e9d);
+    paint(-0.04,-4.84,3.6,2.72,0x465e70);
+    // Matte isolation mat, pale safety stencils and an amber perimeter frame the workcell.
+    const edge = (x,z,w,d) => addBox(floor,w,0.011,d,x,0.024,z,0xeac374,'decal');
+    for (const x of [-1.85, 1.77]) edge(x,-4.84,0.055,2.74);
+    for (const z of [-6.2, -3.47]) edge(-0.04,z,3.62,0.055);
+    for (let i=0;i<5;i++) {
+      const stripe = edge(-1.68+i*0.135,-3.54,0.058,0.162);
+      stripe.rotation.y = -Math.PI/4;
+    }
     paint(2.3,1.25,1.45,7.6,0x86a497);
     paint(3.62,5.55,5.62,2.10,0x8ea69b);
     paint(0.0,0.6,1.6,2.24,0xb5bfbe);
@@ -367,7 +381,7 @@ class Game {
     const rec = {
       cfg: u, root, disc, label, ghost, paid: 0, done: false, bank: 0,
       x: padPos.x, z: padPos.z,
-      active: () => !rec.done && u.requires.every((id) => this.flags[id]),
+      active: () => u.id !== 'boot' && !rec.done && u.requires.every((id) => this.flags[id]),
       drain: (dt) => this.drainUnlock(rec, dt),
       use: null
     };
@@ -406,6 +420,16 @@ class Game {
     if (text !== rec._t) { rec._t = text; rec.label.userData.setText(text); }
     if (rec.paid >= rec.cfg.cost) this.finishUnlock(rec);
   }
+  buyStarter(choice) {
+    const rec = CONFIG.unlocks[0]._rec;
+    if (!rec || rec.done || this.econ.runEarned <= 0 || !['boots', 'cart'].includes(choice)) return false;
+    if (!this.econ.spend(rec.cfg.cost - rec.paid)) return false;
+    rec.paid = rec.cfg.cost;
+    this.starterChoice = choice;
+    this.finishUnlock(rec);
+    Save.write(this);
+    return true;
+  }
   finishUnlock(rec, quiet) {
     if (rec.done) return;
     rec.done = true;
@@ -413,7 +437,7 @@ class Game {
     this.flags[u.id] = true;
     rec.root.visible = false;
     if (rec.ghost) { this.world.remove(rec.ghost); disposeTree(rec.ghost); rec.ghost = null; }
-    if (u.type === 'stat' && !quiet) this.econ.levels[u.stat] += u.amount;
+    if (u.type === 'stat' && !quiet && !(u.id === 'boot' && this.starterChoice === 'cart')) this.econ.levels[u.stat] += u.amount;
     if (u.type === 'machine') {
       this.buildMachine(u);
       if (quiet) {
@@ -434,7 +458,7 @@ class Game {
     if (u.type === 'dock') this.ui.milestone('Loading dock open', 'Trucks will pull up for crate orders');
     if (u.type !== 'flag' && u.type !== 'dock') {
       const titles = { stat: 'Upgrade installed', machine: 'New machine unlocked!', station: 'New station unlocked!', zone: 'Shop expanded!', hire: 'Crew hired', office: 'Office open' };
-      this.ui.milestone(titles[u.type] || 'Unlocked', u.name);
+      this.ui.milestone(titles[u.type] || 'Unlocked', u.id === 'boot' && this.starterChoice === 'cart' ? 'Stock Cart' : u.name);
     }
     this.shake = Math.min(0.4, this.shake + (u.type === 'zone' ? 0.28 : 0.12));
     Sfx.unlock();
@@ -556,14 +580,30 @@ class Game {
       az = anchor.z + CONFIG.cam.lookZ + (this.pan.z - anchor.z) * k;
       if (u >= 1) this.pan = null;
     }
+    let zoom = 1, lift = 1;
+    if (!this.servedOnce && !this.pan) {
+      const mill = this.machines[0];
+      const atRack = !this.player.everPicked;
+      const wide = this.camera.aspect >= 1 ? 1 : Math.max(0.56, this.camera.aspect);
+      zoom = 0.71 + (1 - wide) * 0.28;
+      if (atRack) { ax = ax * 0.50 - 1.65; az -= 0.83; }
+      else if (mill?.state === 'run' && Math.hypot(anchor.x-mill.x, anchor.z-mill.z) < 3.1) {
+        ax += (mill.x - anchor.x) * 0.52;
+        az += (mill.z - anchor.z) * 0.56;
+        zoom = 0.57 + (1 - wide) * 0.29;
+        lift = 0.83;
+      }
+    }
+    this.cameraZoom = this.cameraZoom === undefined ? zoom : THREE.MathUtils.lerp(this.cameraZoom, zoom, 1 - Math.exp(-3.6 * dt));
+    this.cameraLift = this.cameraLift === undefined ? lift : THREE.MathUtils.lerp(this.cameraLift, lift, 1 - Math.exp(-3.6 * dt));
     const desired = this._camTarget || (this._camTarget = new THREE.Vector3());
     desired.set(ax, 0, az);
     if (!this.camReady) { this.look.copy(desired); this.camReady = true; }
     else this.look.lerp(desired, 1 - Math.exp(-4.2 * Math.max(dt, 1 / 120)));
     this.camera.position.copy(this.look);
-    this.camera.position.x += CONFIG.cam.x;
-    this.camera.position.y += CONFIG.cam.y;
-    this.camera.position.z += CONFIG.cam.z;
+    this.camera.position.x += CONFIG.cam.x * this.cameraZoom;
+    this.camera.position.y += CONFIG.cam.y * this.cameraZoom * this.cameraLift;
+    this.camera.position.z += CONFIG.cam.z * this.cameraZoom;
     if (this.shake > 0) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake;
       this.camera.position.y += (Math.random() - 0.5) * this.shake;
@@ -603,6 +643,7 @@ class Game {
     if (idx < 0) return false;
     if (toList.length + (toList.res || 0) >= cap) return false;
     fromList.splice(idx, 1);
+    item.eject = null;
     toList.res = (toList.res || 0) + 1;
     item.flying = true;
     const from = item.mesh.getWorldPosition(new THREE.Vector3());
@@ -660,6 +701,12 @@ class Game {
         item.mesh.position.set((col - 2.5) * 0.28, Math.floor(i / 6) * 0.22, 0);
       } else {
         item.mesh.position.set(((i % 3) - 1) * 0.2, 0.12 + Math.floor(i / 3) * 0.2, 0);
+      }
+      if (item.eject) {
+        const u = Math.max(0, Math.min(1, (this.time - item.eject.at) / 0.38));
+        item.mesh.position.lerp(item.eject.start, 1 - u * u * (3 - 2 * u));
+        item.mesh.position.y += Math.sin(Math.PI * u) * 0.24;
+        if (u >= 1) item.eject = null;
       }
       if (item.squash) {
         item.squash = Math.max(0, item.squash - 0.08);
@@ -742,6 +789,9 @@ class Game {
     return 'Garage';
   }
   nextGoal() {
+    if (!this.servedOnce) return 'First job · Make 1 aluminum bracket';
+    if (this.cashPiles.length && this.econ.runEarned === 0) return 'First job · Collect your pay';
+    if (!this.flags.boot && this.econ.runEarned > 0) return 'Choose your first upgrade';
     let best = null;
     CONFIG.unlocks.forEach((u) => {
       if (u._rec && u._rec.done) return;
@@ -782,6 +832,7 @@ class Game {
     const order = { partId, need: qty };
     const client = new Client(this, order, {
       payMult: contractor ? 1.55 : 1,
+      tutorialOrder: first && !this.servedOnce,
       patience: (first ? 90 : (contractor ? 40 : 32)) * this.econ.patienceMult(),
       shirt: contractor ? 0x1d3557 : [0xef476f, 0x06d6a0, 0x118ab2, 0xffd166, 0x9b5de5][Math.floor(Math.random() * 5)],
       hat: contractor ? 0xf8f9fa : 0x343a40,
@@ -799,7 +850,7 @@ class Game {
     const c = this.clients.find((x) => !x.leaving);
     if (!c) return { text: 'Waiting for a client…', color: '#ccc' };
     const part = CONFIG.parts[c.order.partId];
-    return { text: part.name + '  ×' + (c.order.need - c.held.length), color: part.color };
+    return { text: part.name + '  ×' + (c.order.need - c.held.length), color: part.color, partId: c.order.partId };
   }
   serveTick(dt) {
     const near = this.player && Math.hypot(this.player.root.position.x - this.counter.serve.x, this.player.root.position.z - this.counter.serve.z) < 1.15;
@@ -878,11 +929,10 @@ class Game {
     const gearsIncoming = this.incoming('gear');
     return Math.max(0, this.unfilled('gear') - this.freeSupply('gear') - gearsIncoming - blanks - incomingB);
   }
-  hungryMachine(preferCut) {
-    let best = null;
-    this.machines.forEach((m) => { if (m.needsStock() && !best) best = m; });
-    void preferCut;
-    return best;
+  hungryMachine() {
+    // A preference, not a hard assignment: help other lines if this one cannot run.
+    return this.machines.find((m) => m.id === this.operatorPriority && m.needsStock())
+      || this.machines.find((m) => m.needsStock()) || null;
   }
   destFor(item) {
     if (item.kind === 'blank') {
@@ -1033,6 +1083,7 @@ class Game {
     void dt;
   }
   updateSpawns(dt) {
+    if (!this.servedOnce) return;
     this.spawnIn -= dt;
     if (this.spawnIn <= 0) {
       this.spawnClient(false);

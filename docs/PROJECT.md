@@ -29,3 +29,9 @@ The design uses original procedural artwork. Three.js r160 is pinned in the lock
 2. If the loop is easy to learn, track how many return the next day in a consent-based closed playtest. Collect aggregate counts only; don't infer success from a handful of players.
 3. Test touch performance on actual low- and mid-range phones before expanding the map or adding effects.
 4. Consider rewarded ads only after players demonstrate repeat play. No ad code, billing, or tracking is configured in this release.
+
+## Workshop art
+
+`art/build_assets.py` generates the editable Blender source locally and the compact, material-batched `src/render/generated/workshop.js`. The latter is bundled into the standalone page; no network asset requests or runtime Blender installation are required. `src/render/workshop.js` decodes and shares the geometry. Machine collision and production rules stay separate from the art.
+
+In Blender, run the generator in background mode from the checkout, or use the prebuilt meshes included here. The generator recreates its editable source; do not run it expecting it to export later manual edits.

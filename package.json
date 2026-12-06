@@ -1,6 +1,6 @@
 {
   "name": "cnc-ready",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,7 +11,7 @@
     "test:browser": "node scripts/browser-check.mjs"
   },
   "engines": {
-    "node": ">=22"
+    "node": "22.x || 24.x"
   },
   "dependencies": {
     "three": "0.160.0"

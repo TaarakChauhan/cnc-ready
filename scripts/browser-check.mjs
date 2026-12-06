@@ -48,3 +48,6 @@ try {
 } finally {
   await rm(root,{recursive:true,force:true});
 }
+
+const checked = await run(process.execPath, ['scripts/visual-check.mjs'], { timeout: 90000 });
+console.log(checked.stdout.trim());
